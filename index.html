@@ -53,6 +53,7 @@ canvas{position:fixed;inset:0;display:block;pointer-events:none}
 const glc = document.getElementById('gl');
 const hint = document.getElementById('hint'), opener = document.getElementById('opener');
 const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const MOBILE0 = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const SERIF = '"Libre Caslon Text", Georgia, "Times New Roman", serif';
 const MONO = '"JetBrains Mono", Menlo, Consolas, monospace';
 const TEXT = 'Bonne nuit Manel';
@@ -669,7 +670,7 @@ function drawGround(T){
   X.globalAlpha = 1;
 }
 let useDone = false, doneK = 1e9;
-const NS = 12;
+const NS = MOBILE0 ? 8 : 12;
 function headExtent(h){
   switch (h.type){
     case 'spike': case 'euca': case 'lav': case 'pine': return h.r*1.15 + 6;
@@ -921,7 +922,7 @@ function petalShape(c, p, sh){
 function updatePetals(c, dt, t, T){
   if (reduce) return;
   if (T > 0){
-    const target = Math.round(Math.max(40, Math.min(140, W*H/7000)));
+    const target = MOBILE ? 32 : Math.round(Math.max(40, Math.min(140, W*H/7000)));
     let n = 0;
     const burst = T < 1.2 ? 8 : 3;
     while (petals.length < target && (T < 1.2 || RND() < dt*9) && n++ < burst) spawnPetal();
@@ -1197,7 +1198,7 @@ function updateDragons(c, dt, t, T){
 }
 
 /* ---------- lucioles ---------- */
-const FLIES = Array.from({length:40}, () => ({ax:rr(0, TAU), ay:rr(0, TAU), sx:rr(0.05, 0.16)*(RND() < 0.5 ? -1 : 1), sy:rr(0.06, 0.18),
+const FLIES = Array.from({length:MOBILE0 ? 24 : 40}, () => ({ax:rr(0, TAU), ay:rr(0, TAU), sx:rr(0.05, 0.16)*(RND() < 0.5 ? -1 : 1), sy:rr(0.06, 0.18),
   rx:rr(0.15, 0.48), ry:rr(0.12, 0.42), cx:rr(0.2, 0.8), cy:rr(0.15, 0.85), ph:rr(0, TAU), f:rr(0.5, 1.4), s:rr(0.8, 1.3), d:rr(0.3, 3),
   c:pick([[255, 236, 140], [214, 255, 140], [255, 248, 190], [190, 255, 170]])}));
 function drawFireflies(c, t, T){
@@ -1211,9 +1212,13 @@ function drawFireflies(c, t, T){
     // elles s'allument et s'éteignent doucement, chacune à son rythme
     const on = Math.pow(0.5 + 0.5*Math.sin(t*f.f*1.6 + f.ph), 3), a = (0.15 + 0.85*on)*k;
     const R = 13*f.s*Math.max(0.8, scl);
-    const g = c.createRadialGradient(x, y, 0, x, y, R);
-    g.addColorStop(0, rgb([255, 255, 230], a)); g.addColorStop(0.15, rgb(f.c, a*0.9)); g.addColorStop(0.4, rgb(f.c, a*0.25)); g.addColorStop(1, rgb(f.c, 0));
-    c.fillStyle = g; c.fillRect(x - R, y - R, R*2, R*2);
+    if (!f.spr){
+      const n = 48, cv = document.createElement('canvas'); cv.width = cv.height = n;
+      const gg = cv.getContext('2d'), g = gg.createRadialGradient(n/2, n/2, 0, n/2, n/2, n/2);
+      g.addColorStop(0, 'rgb(255,255,230)'); g.addColorStop(0.15, rgb(f.c, 0.9)); g.addColorStop(0.4, rgb(f.c, 0.25)); g.addColorStop(1, rgb(f.c, 0));
+      gg.fillStyle = g; gg.fillRect(0, 0, n, n); f.spr = cv;
+    }
+    c.globalAlpha = a; c.drawImage(f.spr, x - R, y - R, R*2, R*2); c.globalAlpha = 1;
   }
 }
 
@@ -1293,7 +1298,7 @@ function drawScene(t, T, dt){
   c.translate(gpx*S, gpy*S); c.rotate(sway); c.translate(-gpx*S, -gpy*S);
   c.globalAlpha = 0.86; c.drawImage(src, 0, 0, sc.width, sc.height); c.globalAlpha = 1;
   // plus de luminosité : le bouquet est rajouté par-dessus en lumière, plus une lueur douce tout autour
-  if (T >= 0){
+  if (T >= 0 && !MOBILE0){
     gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, glowc.width, glowc.height);
     gctx.drawImage(src, 0, 0, glowc.width, glowc.height);
     c.globalCompositeOperation = 'lighter';
@@ -1345,7 +1350,7 @@ const VS = `#version 300 es
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p*2. - 1., 0., 1.); }`;
 const FS1 = `#version 300 es
 precision highp float;
-uniform sampler2D uScene; uniform vec2 uRes; uniform vec2 uCell; uniform float uLod; uniform float uLevels; uniform float uEdgeBase;
+uniform sampler2D uScene; uniform vec2 uRes; uniform vec2 uCell; uniform float uLod; uniform float uLevels; uniform float uEdgeBase; uniform float uEdges;
 out vec4 o;
 float Lm(vec3 c){ return max(c.r, max(c.g, c.b))*0.65 + dot(c, vec3(0.299, 0.587, 0.114))*0.35; }
 vec3 S(vec2 uv){ return textureLod(uScene, uv, uLod).rgb; }
@@ -1356,12 +1361,15 @@ void main(){
   vec2 uv = (ci + 0.5)*du;
   vec3 c = S(uv);
   float L = Lm(c);
-  float l00 = Lm(S(uv + du*vec2(-1., -1.))), l10 = Lm(S(uv + du*vec2(0., -1.))), l20 = Lm(S(uv + du*vec2(1., -1.)));
-  float l01 = Lm(S(uv + du*vec2(-1., 0.))), l21 = Lm(S(uv + du*vec2(1., 0.)));
-  float l02 = Lm(S(uv + du*vec2(-1., 1.))), l12 = Lm(S(uv + du*vec2(0., 1.))), l22 = Lm(S(uv + du*vec2(1., 1.)));
-  float gx = (l20 + 2.*l21 + l22) - (l00 + 2.*l01 + l02);
-  float gy = (l02 + 2.*l12 + l22) - (l00 + 2.*l10 + l20);
-  float mag = length(vec2(gx, gy))*0.25;
+  float gx = 0., gy = 0., mag = 0.;
+  if (uEdges > 0.5){
+    float l00 = Lm(S(uv + du*vec2(-1., -1.))), l10 = Lm(S(uv + du*vec2(0., -1.))), l20 = Lm(S(uv + du*vec2(1., -1.)));
+    float l01 = Lm(S(uv + du*vec2(-1., 0.))), l21 = Lm(S(uv + du*vec2(1., 0.)));
+    float l02 = Lm(S(uv + du*vec2(-1., 1.))), l12 = Lm(S(uv + du*vec2(0., 1.))), l22 = Lm(S(uv + du*vec2(1., 1.)));
+    gx = (l20 + 2.*l21 + l22) - (l00 + 2.*l01 + l02);
+    gy = (l02 + 2.*l12 + l22) - (l00 + 2.*l10 + l20);
+    mag = length(vec2(gx, gy))*0.25;
+  }
   float idx = 0.;
   float Ld = L + (hs(ci) - 0.5)*0.03;
   if (Ld > 0.03) idx = 1. + min(uLevels - 1., floor(pow(clamp(Ld, 0., 1.), 0.8)*uLevels));
@@ -1429,10 +1437,10 @@ function initGL(){
   try {
     gl = glc.getContext('webgl2', {antialias:false, alpha:false, depth:false, stencil:false, premultipliedAlpha:false});
     if (!gl) return false;
-    [P1, U1] = program(FS1, ['uScene', 'uRes', 'uCell', 'uLod', 'uLevels', 'uEdgeBase']);
+    [P1, U1] = program(FS1, ['uScene', 'uRes', 'uCell', 'uLod', 'uLevels', 'uEdgeBase', 'uEdges']);
     [P2, U2] = program(FS2, ['uCells', 'uAtlas', 'uScene', 'uCellsF', 'uRes', 'uCell', 'uCellF', 'uFine', 'uAtlasSize', 'uBox', 'uACW', 'uGlow']);
     gl.bindVertexArray(gl.createVertexArray());
-    texScene = mkTex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
+    texScene = MOBILE ? mkTex(gl.LINEAR, gl.LINEAR) : mkTex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
     texAtlas = mkTex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
     texCells = mkTex(gl.NEAREST, gl.NEAREST);
     texCellsF = mkTex(gl.NEAREST, gl.NEAREST);
@@ -1478,7 +1486,7 @@ function fineRects(){
 function render(){
   gl.bindTexture(gl.TEXTURE_2D, texScene);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc);
-  gl.generateMipmap(gl.TEXTURE_2D);
+  if (!MOBILE) gl.generateMipmap(gl.TEXTURE_2D);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.viewport(0, 0, cols, rows);
   gl.useProgram(P1);
@@ -1486,7 +1494,8 @@ function render(){
   gl.uniform1i(U1.uScene, 0);
   gl.uniform2f(U1.uRes, glc.width, glc.height);
   gl.uniform2f(U1.uCell, cellW, cellH);
-  gl.uniform1f(U1.uLod, Math.log2(Math.max(1, cellW/glDpr*S)));
+  gl.uniform1f(U1.uLod, MOBILE ? 0 : Math.log2(Math.max(1, cellW/glDpr*S)));
+  gl.uniform1f(U1.uEdges, MOBILE ? 0 : 1);
   gl.uniform1f(U1.uLevels, atlas.levels);
   gl.uniform1f(U1.uEdgeBase, atlas.edgeBase);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1494,7 +1503,7 @@ function render(){
   gl.bindFramebuffer(gl.FRAMEBUFFER, fboF);
   gl.viewport(0, 0, colsF, rowsF);
   gl.uniform2f(U1.uCell, cellW*FINE, cellH*FINE);
-  gl.uniform1f(U1.uLod, Math.log2(Math.max(1, cellW*FINE/glDpr*S)));
+  gl.uniform1f(U1.uLod, MOBILE ? 0 : Math.log2(Math.max(1, cellW*FINE/glDpr*S)));
   if (FINER[2] > 0){
   gl.enable(gl.SCISSOR_TEST);
   for (let i = 0; i < 2; i++){
@@ -1519,13 +1528,15 @@ function render(){
   gl.uniform2f(U2.uAtlasSize, atlas.canvas.width, atlas.canvas.height);
   gl.uniform4f(U2.uBox, PADX, PADY, GW, GH);
   gl.uniform1f(U2.uACW, ACW);
-  gl.uniform1f(U2.uGlow, 0.15);
+  gl.uniform1f(U2.uGlow, MOBILE ? 0 : 0.15);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
 /* ---------- qualité : le téléphone commence plus léger, et tout appareil lent s'allège tout seul ---------- */
-const QUAL = [{dpr:3, s:2, cell:1}, {dpr:2, s:1, cell:1.12}, {dpr:1.6, s:0.8, cell:1.25}, {dpr:1.25, s:0.65, cell:1.45}];
-let QL = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1 : 0;
+const MOBILE = MOBILE0;
+const QUAL = MOBILE ? [{dpr:2, cell:1.15}, {dpr:1.6, cell:1.3}, {dpr:1.3, cell:1.5}, {dpr:1.1, cell:1.75}]
+                    : [{dpr:3, cell:1}, {dpr:2, cell:1.15}, {dpr:1.5, cell:1.35}];
+let QL = 0;
 
 /* ---------- mise en page ---------- */
 const insetProbe = document.createElement('div');
@@ -1535,7 +1546,8 @@ function safeInset(bottom){ const cs = getComputedStyle(insetProbe); return pars
 function layout(){
   W = window.innerWidth; H = window.innerHeight;
   const dd = Math.min(window.devicePixelRatio || 1, 3);
-  S = Math.min(QUAL[QL].s, Math.max(1, Math.min(2, dd*0.7)), Math.sqrt(1.3e6/(W*H)));
+  // sur téléphone, l'image peinte est petite : c'est elle qui coûte le plus à envoyer à la carte graphique
+  S = MOBILE ? Math.min(0.8, Math.sqrt(0.5e6/(W*H))) : Math.min(Math.max(1, Math.min(2, dd*0.7)), Math.sqrt(1.3e6/(W*H)));
   for (const cv of [sc, cache]){ cv.width = Math.max(1, Math.round(W*S)); cv.height = Math.max(1, Math.round(H*S)); }
   bqc.width = donec.width = Math.max(1, Math.round(W*S*BQS)); bqc.height = donec.height = Math.max(1, Math.round(H*S*BQS));
   glowc.width = Math.max(1, Math.round(W*S/10)); glowc.height = Math.max(1, Math.round(H*S/10)); dragons.length = 0;
@@ -1614,7 +1626,7 @@ function loop(now){
   if (now - fpsT > 1500){
     const fps = fpsN*1000/(now - fpsT);
     fpsN = 0; fpsT = now;
-    if (fps < 45 && QL < QUAL.length - 1 && opened){ QL++; layout(); }
+    if (fps < 50 && QL < QUAL.length - 1 && opened && gl){ QL++; sizeGL(); fineRects(); }
   }
   // 60 images par seconde ; si l'appareil peine, une image sur deux
   if (cost > 18){ skip = !skip; if (skip) return; }
