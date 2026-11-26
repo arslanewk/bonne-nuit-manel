@@ -223,7 +223,7 @@ const TULIPS = [['#f19ab4', '#f7b8cb', '#fac7d6'], ['#ffd37a', '#ffe199', '#ffea
     else add('euca', x*0.92, y, rr(16, 24), {a:th + rr(-0.15, 0.25)*(Math.cos(th) < 0 ? -1 : 1)}, 3);
   }
   // gypsophile en fond, pour l'air entre les fleurs
-  for (let i = 0; i < 22; i++){
+  for (let i = 0; i < 9; i++){
     const th = rr(-PI, PI), rd = Math.sqrt(RND())*0.95;
     add('gyps', CX + Math.cos(th)*RX*rd, CY + Math.sin(th)*RY*rd, rr(8, 11), {}, 2 + rd);
   }
@@ -261,8 +261,7 @@ const TULIPS = [['#f19ab4', '#f7b8cb', '#fac7d6'], ['#ffd37a', '#ffe199', '#ffea
     let type, r, o;
     if (k < 0.6){ type = 'rose'; r = rr(6.5, 9); const c = pick(ROSES); o = {c1:hx(c[0]), c2:hx(c[1])}; }
     else if (k < 0.75){ type = 'carn'; r = rr(6.5, 8); o = {cc:pick(CARNS)}; }
-    else if (k < 0.9){ type = 'daisy'; r = rr(5, 6.5); o = {pc:pick(DAISIES)}; }
-    else { type = 'gyps'; r = rr(7, 9); o = {}; }
+    else { type = 'daisy'; r = rr(5, 6.5); o = {pc:pick(DAISIES)}; }
     const vr = r*(SIZE[type] || 1);
     placed.push([x, y, vr*0.9]);
     add(type, x, y, r, o, rd + 0.05);
@@ -748,9 +747,16 @@ function drawHead(h, T){
     drawHeadAt(h, tip[0], tip[1], p, sc);
   }
 }
+const SHADOWED = {rose:1.2, lily:1.15, carn:1.2, daisy:1.25, mum:1.2, tulip:1.6, stars:1.4};
 function drawHeadAt(h, x, y, p, sc){
   {
     const tip = [x, y];
+    if (SHADOWED[h.type] && sc > 0.05){
+      const R = h.r*SHADOWED[h.type]*sc;
+      const g = X.createRadialGradient(x, y, R*0.55, x, y, R);
+      g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      X.fillStyle = g; X.beginPath(); X.arc(x, y, R, 0, TAU); X.fill();
+    }
     switch (h.type){
       case 'gyps': drawStatice(h, tip[0], tip[1], p, sc); break;
       case 'lily': drawLily(h, tip[0], tip[1], p, sc); break;
@@ -1362,7 +1368,12 @@ void main(){
   vec3 c = S(uv);
   float L = Lm(c);
   float gx = 0., gy = 0., mag = 0.;
-  if (uEdges > 0.5){
+  if (uEdges > 0.25 && uEdges < 0.75){
+    float r = Lm(S(uv + du*vec2(1., 0.))), l = Lm(S(uv - du*vec2(1., 0.)));
+    float d = Lm(S(uv + du*vec2(0., 1.))), u = Lm(S(uv - du*vec2(0., 1.)));
+    gx = (r - l)*2.; gy = (d - u)*2.;
+    mag = length(vec2(gx, gy))*0.25;
+  } else if (uEdges > 0.75){
     float l00 = Lm(S(uv + du*vec2(-1., -1.))), l10 = Lm(S(uv + du*vec2(0., -1.))), l20 = Lm(S(uv + du*vec2(1., -1.)));
     float l01 = Lm(S(uv + du*vec2(-1., 0.))), l21 = Lm(S(uv + du*vec2(1., 0.)));
     float l02 = Lm(S(uv + du*vec2(-1., 1.))), l12 = Lm(S(uv + du*vec2(0., 1.))), l22 = Lm(S(uv + du*vec2(1., 1.)));
@@ -1372,14 +1383,14 @@ void main(){
   }
   float idx = 0.;
   float Ld = L + (hs(ci) - 0.5)*0.03;
-  if (Ld > 0.03) idx = 1. + min(uLevels - 1., floor(pow(clamp(Ld, 0., 1.), 0.8)*uLevels));
+  if (Ld > 0.03) idx = 1. + min(uLevels - 1., floor(pow(clamp(Ld, 0., 1.), 1.05)*uLevels));
   if (mag > 0.34 && L > 0.1){
     float a = atan(gy, gx) + 1.5707963;
     float bin = floor(mod(a + 0.3926991, 3.1415926)/0.7853982);
     idx = uEdgeBase + min(bin, 3.);
   }
   float mx = max(c.r, max(c.g, c.b));
-  vec3 col = mix(c, c/max(mx, 1e-3), 0.55)*(0.3 + 0.7*min(1., L*2.2))*1.15;
+  vec3 col = mix(c, c/max(mx, 1e-3), 0.6)*(0.22 + 0.78*min(1., L*1.5))*1.3;
   o = vec4(col, idx/255.);
 }`;
 const FS2 = `#version 300 es
@@ -1495,7 +1506,7 @@ function render(){
   gl.uniform2f(U1.uRes, glc.width, glc.height);
   gl.uniform2f(U1.uCell, cellW, cellH);
   gl.uniform1f(U1.uLod, MOBILE ? 0 : Math.log2(Math.max(1, cellW/glDpr*S)));
-  gl.uniform1f(U1.uEdges, MOBILE ? 0 : 1);
+  gl.uniform1f(U1.uEdges, MOBILE ? 0.5 : 1);
   gl.uniform1f(U1.uLevels, atlas.levels);
   gl.uniform1f(U1.uEdgeBase, atlas.edgeBase);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1547,7 +1558,7 @@ function layout(){
   W = window.innerWidth; H = window.innerHeight;
   const dd = Math.min(window.devicePixelRatio || 1, 3);
   // sur téléphone, l'image peinte est petite : c'est elle qui coûte le plus à envoyer à la carte graphique
-  S = MOBILE ? Math.min(0.8, Math.sqrt(0.5e6/(W*H))) : Math.min(Math.max(1, Math.min(2, dd*0.7)), Math.sqrt(1.3e6/(W*H)));
+  S = MOBILE ? Math.min(1, Math.sqrt(0.6e6/(W*H))) : Math.min(Math.max(1, Math.min(2, dd*0.7)), Math.sqrt(1.3e6/(W*H)));
   for (const cv of [sc, cache]){ cv.width = Math.max(1, Math.round(W*S)); cv.height = Math.max(1, Math.round(H*S)); }
   bqc.width = donec.width = Math.max(1, Math.round(W*S*BQS)); bqc.height = donec.height = Math.max(1, Math.round(H*S*BQS));
   glowc.width = Math.max(1, Math.round(W*S/10)); glowc.height = Math.max(1, Math.round(H*S/10)); dragons.length = 0;
