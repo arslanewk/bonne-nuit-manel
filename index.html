@@ -1567,13 +1567,14 @@ void main(){
   float idx = 0.;
   float Ld = L + (hs(ci) - 0.5)*0.03;
   if (Ld > 0.03) idx = 1. + min(uLevels - 1., floor(pow(clamp(Ld, 0., 1.), 1.05)*uLevels));
-  if (mag > 0.34 && L > 0.1){
-    float a = atan(gy, gx) + 1.5707963;
-    float bin = floor(mod(a + 0.3926991, 3.1415926)/0.7853982);
-    idx = uEdgeBase + min(bin, 3.);
-  }
   float mx = max(c.r, max(c.g, c.b));
-  vec3 col = mix(c, c/max(mx, 1e-3), 0.6)*(0.22 + 0.78*min(1., L*1.5))*1.3;
+  // couleurs plus franches
+  vec3 col = clamp(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.2)*1.25, 0., 1.);
+  col = mix(col, col/max(max(col.r, max(col.g, col.b)), 1e-3), 0.35);
+  // contour sombre autour de chaque forme (fleurs, lettres, lapin…)
+  float edge = smoothstep(0.26, 0.5, mag)*step(0.08, L);
+  col *= 1. - 0.55*edge;
+  if (edge > 0.5) idx = max(1., floor(idx*0.55));
   o = vec4(col, idx/255.);
 }`;
 const FS2 = `#version 300 es
@@ -1603,7 +1604,9 @@ void main(){
       vec2 f = fract(cq);
       vec2 a = vec2(gi*uACW + uBox.x + f.x*uBox.z, uBox.y + f.y*uBox.w)/uAtlasSize;
       float lod = max(0., log2(uBox.w/csz.y) - 0.35);
-      outc = cell.rgb*textureLod(uAtlas, a, lod).a*(fine ? 1.75 : 1.);
+      float gm = textureLod(uAtlas, a, lod).a;
+      // le fond teinté seulement sous les formes vraiment visibles : les halos restent doux et sans tache
+      outc = cell.rgb*(gm*0.82 + 0.3*smoothstep(5., 13., gi))*(fine ? 1.4 : 1.);
     }
   }
   outc += textureLod(uScene, clamp(p/uRes, 0., 1.), 5.).rgb*uGlow;
@@ -1688,7 +1691,7 @@ function render(){
   gl.uniform1i(U1.uScene, 0);
   gl.uniform2f(U1.uRes, glc.width, glc.height);
   gl.uniform2f(U1.uCell, cellW, cellH);
-  gl.uniform1f(U1.uLod, MOBILE ? 0 : Math.log2(Math.max(1, cellW/glDpr*S)));
+  gl.uniform1f(U1.uLod, MOBILE ? 0 : Math.max(0, Math.log2(Math.max(1, cellW/glDpr*S)) - 0.6));
   gl.uniform1f(U1.uEdges, MOBILE ? 0.5 : 1);
   gl.uniform1f(U1.uLevels, atlas.levels);
   gl.uniform1f(U1.uEdgeBase, atlas.edgeBase);
