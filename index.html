@@ -84,7 +84,7 @@ function mkStem(x, y, ds){
   const b = rr(-3.2, 3.2);
   const s = {p0:[b, 0], p1:[x*0.08 + b*0.6, y*0.42], p2:[x, y], w:rr(0.8, 1.15), ds,
              col:pick([hx('#4a8638'), hx('#43803a'), hx('#548f3f')]), hi:hx('#86bf66')};
-  s.len = Math.hypot(x - b, y); s.dur = 0.7 + s.len/220;
+  s.len = Math.hypot(x - b, y); s.dur = 1.0 + s.len/140;
   stems.push(s); return s;
 }
 const SIZE = {rose:1.4, carn:1.25, daisy:1.3, gyps:1.3, lily:1.1, spike:1.3};
@@ -93,7 +93,7 @@ function mkHead(type, x, y, r, opt){
   r *= SIZE[type] || 1;
   const s = mkStem(x, y, opt.ds !== undefined ? opt.ds : rr(0, 0.6));
   const h = Object.assign({type, x, y, r, stem:s, tilt:rr(-0.18, 0.18) + x/60*0.35, sq:0.82}, opt);
-  h.db = s.ds + s.dur + rr(0.05, 0.3);
+  h.db = s.ds + s.dur + rr(0.05, 0.5);
   s.head = h; BUILD[type](h); heads.push(h); return h;
 }
 const BUILD = {
@@ -269,7 +269,7 @@ const TULIPS = [['#f19ab4', '#f7b8cb', '#fac7d6'], ['#ffd37a', '#ffe199', '#ffea
   specs.sort((a, b) => b.depth - a.depth);
   for (const s of specs){
     const rd = Math.hypot((s.x - CX)/RX, (s.y - CY)/RY);
-    s.o.ds = Math.min(0.8, rd*0.5 + rr(0, 0.2));
+    s.o.ds = Math.min(1.1, rd*0.7 + rr(0, 0.3));
     mkHead(s.type, s.x, s.y, s.r, s.o);
   }
 })();
@@ -288,7 +288,7 @@ for (let i = 0; i < 90; i++){
   BLADES.push({x, y:rr(-0.5, 2.5), h:rr(3.5, 11)*(1 - Math.abs(x)/45), bend:rr(-3.5, 3.5), w:rr(0.25, 0.5), c:pick(['#3f7d39', '#5a9a46', '#2f6530', '#79b25a']), d:rr(0, 0.6)});
 }
 BLADES.sort((a, b) => a.c < b.c ? -1 : 1);
-const GROW_END = Math.max(...heads.map(h => h.db + 1.9)) + 0.2;
+const GROW_END = Math.max(...heads.map(h => h.db + 2.7)) + 0.3;
 
 /* ---------- dessin des fleurs (X = contexte 2D courant) ---------- */
 let X;
@@ -728,7 +728,7 @@ function headDone(h, T){
   const s = h.stem;
   if (T < s.ds + s.dur) return false;
   const slow = ['statice', 'gyps', 'pine', 'lav', 'euca', 'spike'].includes(h.type);
-  return T >= h.db + (slow ? 1.8 : 1.4);
+  return T >= h.db + (slow ? 2.6 : 2.1);
 }
 function drawHead(h, T){
   {
@@ -736,7 +736,7 @@ function drawHead(h, T){
     if (g < 0.8) return;
     const tip = bez(s, g), sc = smooth((g - 0.8)/0.2);
     const slow = ['statice', 'gyps', 'pine', 'lav', 'euca', 'spike'].includes(h.type);
-    const p = prog(T, h.db, slow ? 1.8 : 1.4);
+    const p = prog(T, h.db, slow ? 2.6 : 2.1);
     if (useDone && h.spr){
       // pendant la pousse : images de la fleur préparées à l'avance, fondues entre deux étapes d'éclosion
       const f = p*(NS - 1), i0 = Math.floor(f), i1 = Math.min(NS - 1, i0 + 1), w = f - i0, u = h.sprU*sc;
@@ -1259,7 +1259,7 @@ function drawBloomFlashes(c, T){
   if (T < 0 || T > GROW_END + 1.5) return;
   c.globalCompositeOperation = 'lighter';
   for (const h of heads){
-    const u = (T - h.db)/1.0;
+    const u = (T - h.db)/1.4;
     if (u <= 0 || u >= 1 || h.type === 'gyps' || h.type === 'euca') continue;
     const a = Math.sin(u*PI)*0.08, p = headScreen(h), R = Math.max(6, h.r*K*(1.0 + u*0.8));
     const col = headTone(h);
